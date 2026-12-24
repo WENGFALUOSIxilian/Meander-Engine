@@ -43,6 +43,9 @@ Directory.Build.targets.user
 *.key
 *.pem
 private-signing/
+private-release/
+release-signing/
+passphrase.txt
 signing/
 secrets/
 .secrets/

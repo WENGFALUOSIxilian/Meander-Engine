@@ -8,8 +8,8 @@ using ME01A1.Views;
 
 namespace ME01A1.Controls;
 
-/// <summary>Single native EditText: Android owns the editable, selection, IME, wrapping and scrolling.
-/// The line-number gutter is painted within the same canvas using the very same Layout.</summary>
+/// <summary>Single native EditText: Android owns the editable, selection, IME and two-axis scrolling.
+/// The line-number gutter is painted in viewport coordinates using the same Layout.</summary>
 public sealed class MgsEditor : EditText
 {
     private readonly LineIndex _index = new();
@@ -24,7 +24,8 @@ public sealed class MgsEditor : EditText
     {
         InputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine | InputTypes.TextFlagNoSuggestions;
         SetSingleLine(false);
-        SetHorizontallyScrolling(false);
+        // Keep multiline input; only actual newline characters start a new row.
+        SetHorizontallyScrolling(true);
         Gravity = GravityFlags.Top | GravityFlags.Left;
         LayoutDirection = LayoutDirection.Ltr;
         Typeface = Typeface.Monospace;
@@ -80,7 +81,8 @@ public sealed class MgsEditor : EditText
             canvas.ClipRect(sx, sy, sx + _gutterWidth, sy + Height);
             canvas.DrawRect(sx, sy, sx + _gutterWidth, sy + Height, _gutter);
             canvas.DrawRect(sx + _gutterWidth - 1, sy, sx + _gutterWidth, sy + Height, _divider);
-            // Only original logical line starts are numbered, not soft-wrapped rows.
+            // The gutter stays fixed on the viewport as the native text pans.
+            // Number only logical line starts, using the actual native baseline.
             for (int i = first; i <= last && i < layout.LineCount; i++)
             {
                 int number = _index.NumberAtStart(layout.GetLineStart(i));

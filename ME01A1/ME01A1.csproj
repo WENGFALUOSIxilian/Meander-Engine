@@ -8,13 +8,22 @@
     <ApplicationTitle>Meander Engine</ApplicationTitle>
     <ApplicationId>com.meander.me</ApplicationId>
     <ApplicationId Condition="'$(MeTestBuild)' == 'true'">com.meander.me.test</ApplicationId>
-    <ApplicationDisplayVersion>0.1.0A1</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0A2</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <AndroidManifest>AndroidManifest.xml</AndroidManifest>
   </PropertyGroup>
+  <!-- A public Release must never fall back to the Android SDK debug signer.
+       Test builds stay separate and retain their existing signing options. -->
+  <Target Name="ValidateMePublicReleaseSigning" BeforeTargets="PrepareForBuild"
+          Condition="'$(Configuration)' == 'Release' And '$(MeTestBuild)' != 'true' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(ApplicationId)' != 'com.meander.me'" Text="ME public Release requires com.meander.me." />
+    <Error Condition="'$(AndroidKeyStore)' != 'true' Or '$(AndroidSigningKeyStore)' == '' Or !Exists('$(AndroidSigningKeyStore)')" Text="ME public Release requires an explicit external release keystore." />
+    <Error Condition="'$(AndroidSigningKeyAlias)' != 'me-release'" Text="ME public Release requires the me-release signing alias; do not use a test or debug key." />
+    <Error Condition="'$(AndroidSigningKeyPass)' == '' Or '$(AndroidSigningStorePass)' == ''" Text="ME public Release requires signing credentials supplied securely using env: or file:." />
+  </Target>
   <ItemGroup><ProjectReference Include="../ME.Core/ME.Core.csproj" /></ItemGroup>
 </Project>

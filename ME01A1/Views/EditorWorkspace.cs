@@ -25,7 +25,7 @@ internal sealed class EditorWorkspace : LinearLayout
         header.SetPadding(p, 0, p, 0);
         var title = WorkspaceStyle.Label(activity, "Meander Engine", 14, WorkspaceStyle.Text);
         header.AddView(title, new LayoutParams(0, -1, 1));
-        header.AddView(WorkspaceStyle.Label(activity, "0.1.0A1", 12, WorkspaceStyle.Version),
+        header.AddView(WorkspaceStyle.Label(activity, "0.1.0A2", 12, WorkspaceStyle.Version),
             new LayoutParams(-2, -1));
         AddView(header, new LayoutParams(-1, Ui.Dp(activity, WorkspaceStyle.HeaderHeight)));
 

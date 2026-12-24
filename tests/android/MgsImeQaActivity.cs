@@ -93,7 +93,10 @@ public sealed class MgsImeQaActivity : Activity, Application.IActivityLifecycleC
                     var editable=_editor.EditableText!;
                     string snapshot=JsonSerializer.Serialize(new { text=_editor.Text,start=_editor.SelectionStart,end=_editor.SelectionEnd,
                         composingStart=BaseInputConnection.GetComposingSpanStart(editable),
-                        composingEnd=BaseInputConnection.GetComposingSpanEnd(editable),focused=_editor.HasFocus });
+                        composingEnd=BaseInputConnection.GetComposingSpanEnd(editable),focused=_editor.HasFocus,
+                        scrollX=_editor.ScrollX,scrollY=_editor.ScrollY,layoutLines=_editor.Layout?.LineCount,
+                        caretX=_editor.Layout?.GetPrimaryHorizontal(Math.Max(0,_editor.SelectionStart)),
+                        viewportWidth=_editor.Width-_editor.CompoundPaddingLeft-_editor.CompoundPaddingRight });
                     if(snapshot!=_last)
                     {
                         _last=snapshot;

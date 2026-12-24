@@ -1,4 +1,4 @@
-# 构建与测试（A1 源码基线）
+# 构建与测试（0.1.0A2）
 
 ## 技术架构
 
@@ -15,6 +15,8 @@ ME 由 MAUI 迁移至 Android 原生架构，使用 C# 直接调用 Android SDK 
 | Android SDK Platform | 37.0 |
 | Android SDK Build Tools | 37.0.0 |
 | ApplicationId | `com.meander.me` |
+| VersionName | `0.1.0A2` |
+| VersionCode | `2` |
 
 ## 源码目录
 
@@ -37,7 +39,7 @@ global.json            .NET SDK 版本配置
 
 ## 构建与测试
 
-上表为 0.1.0A1 的构建环境。安装对应的 .NET SDK、JDK 和 Android SDK 后，从仓库根目录执行：
+上表为 0.1.0A2 的构建配置。安装对应的 .NET SDK、JDK 和 Android SDK 后，从仓库根目录执行：
 
 ```sh
 dotnet workload install android
@@ -48,6 +50,6 @@ dotnet run --project ME.Editor.Tests/ME.Editor.Tests.csproj -c Release
 
 `MeTestBuild=true` 使用独立包名 `com.meander.me.test`，与常规应用的数据隔离。应用在私有 `FilesDir` 下创建 `MEProjects/MyProject`，包括 Assets、Scripts、Images 和 Resources 目录。建议使用临时项目测试。
 
-Release 构建不等于正式发布。安装 APK 需要签名，覆盖安装时包名和签名必须一致。签名密钥及密码应保存在仓库外。
+上述构建命令用于独立测试包。公开发行必须使用 `com.meander.me` 和 ME 长期发行密钥。A2 的正式 Release 构建会检查签名配置，禁止回退到默认 Debug 签名。签名密钥及密码须保存在仓库外，覆盖安装要求包名及签名身份兼容。正式构建和验证步骤见 [发行构建与签名](../RELEASE_SIGNING.md)。
 
 主机测试采用独立的控制台程序，无需第三方测试框架。`ME.Core.Tests` 覆盖目录边界、文件读写、UTF-8/BOM、保存失败和行索引。`ME.Editor.Tests` 覆盖 MGS 词法位置及增量高亮范围。Android 原生编辑器、输入法、行号及文件操作的测试步骤见 [Android 回归测试](../../tests/android/README.md)，测试 Activity 和专用 IME 仅用于临时测试构建。模拟器测试不能覆盖所有真机、屏幕密度和输入法。

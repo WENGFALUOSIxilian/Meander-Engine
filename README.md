@@ -16,7 +16,7 @@ Android 7.0+ / ARM64。当前为预发行版。A1 已弃用，仅保留源码历
 
 项目管理、原生脚本编辑器、MGS 语法高亮、文件读写。A2 发行版取消自动折行，支持横向滚动及固定行号。编译器与游戏运行时尚未实现。
 
-当前 main 程序源码仍为 A1 基线，A2 源码待同步。
+当前 `main` 分支已同步 0.1.0A2 正式发行源码，A1 源码可通过 Git 历史查看。
 
 ## MGS 0.1.0
 
@@ -35,7 +35,7 @@ jump end
 | --- | --- |
 | 编辑器 | [功能说明](docs/editor/FEATURES.md) |
 | MGS | [语言规范](docs/MGS_DESIGN.md) |
-| 开发 | [构建与架构](docs/development/BUILD.md) · [版本规范](docs/development/VERSIONING.md) |
+| 开发 | [构建与架构](docs/development/BUILD.md) · [版本规范](docs/development/VERSIONING.md) · [发行签名](docs/RELEASE_SIGNING.md) |
 | 测试 | [Android 回归测试](tests/android/README.md) |
 | 规划 | [开发路线](docs/roadmap/README.md) · [技术债务](docs/TECHNICAL_DEBT.md) |
 

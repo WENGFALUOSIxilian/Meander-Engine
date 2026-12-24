@@ -77,8 +77,9 @@ public sealed class MgsEditorQaActivity : Activity
             foreach(int rows in new[]{100,500,1000})
             {
                 int n = rows;
-                Run($"{n} logical lines, native wrapping, edit and incremental far span", () => LongText(n));
+                Run($"{n} logical lines, no soft wrapping, edit and incremental far span", () => LongText(n));
             }
+            Run("100/500/1000 characters per line, caret reveal, native editing and no wrap", HorizontalLines);
             Run("1000-line local mutation reuse and measured highlighter cost", MeasureLocalEdit);
             Run("rapid native scroll and metric-neutral paint spans", Scroll);
             Run("save disk bytes, close and reopen actual ScriptEditorActivity", SaveReopen);
@@ -443,7 +444,7 @@ public sealed class MgsEditorQaActivity : Activity
     }
 
     private string LongSample(int rows) => string.Join("\n",Enumerable.Range(1,rows).Select(i=>
-        i%20==0 ? $"txt 第{i:0000}行 "+string.Concat(Enumerable.Repeat("自动换行测试 {日期} ",8))
+        i%20==0 ? $"txt 第{i:0000}行 "+string.Concat(Enumerable.Repeat("横向滚动测试 {日期} ",8))
         : $"txt 第{i:0000}行 {{日期}}"));
 
     private void LongText(int rows)
@@ -453,7 +454,7 @@ public sealed class MgsEditorQaActivity : Activity
         Log($"MEASURE {rows} rows initial load incl idle {timer.ElapsedMilliseconds}ms on software emulator");
         Main(()=>{
             var layout=_editor.Layout!;
-            Assert(layout.LineCount>rows,"long text actually soft wraps");
+            Equal(layout.LineCount,rows,"one native row per logical line");
             var index=(LineIndex)typeof(MgsEditor).GetField("_index",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(_editor)!;
             Equal(index.LineCount,rows,"logical line count");
             int numbered=0;int baseline=-1;
@@ -464,7 +465,7 @@ public sealed class MgsEditorQaActivity : Activity
                 int line=index.NumberAtStart(layout.GetLineStart(i));
                 if(line>0){numbered++;Equal(line,numbered,"logical line marker");}
             }
-            Equal(numbered,rows,"exact logical numbering across soft wraps");
+            Equal(numbered,rows,"exact logical numbering without wraps");
             int last=text.LastIndexOf("{日期}",StringComparison.Ordinal);
             var far=Spans(last,last+4).Single();
             var c=Connection();_editor.SetSelection(4);
@@ -479,6 +480,73 @@ public sealed class MgsEditorQaActivity : Activity
             _editor.Invalidate();
         });
         Shot($"03-long-{rows}-lines");
+    }
+
+    private void AssertCaretVisible()
+    {
+        var layout = _editor.Layout!;
+        int line = layout.GetLineForOffset(_editor.SelectionStart);
+        float x = layout.GetPrimaryHorizontal(_editor.SelectionStart);
+        int width = _editor.Width - _editor.CompoundPaddingLeft - _editor.CompoundPaddingRight;
+        Assert(x >= _editor.ScrollX - 2 && x <= _editor.ScrollX + width + 2,
+            $"horizontal caret visible: x={x}, scroll={_editor.ScrollX}, width={width}, line={line}");
+    }
+
+    private void HorizontalLines()
+    {
+        foreach(int count in new[]{100,500,1000})
+        {
+            Text("");
+            string value = new string('X',count);
+            Main(()=>{
+                var c=Connection();
+                Assert(c.CommitText(new Java.Lang.String(value),1),"IME commit long line");
+                Equal(_editor.Text,value,"full input preserved");
+                Equal(_editor.SelectionStart,count,"caret after input");
+            });
+            Idle();
+            Main(()=>{
+                Equal(_editor.Layout!.LineCount,1,"native row count");
+                Assert(_editor.ScrollX>0,"automatically panned to long-line caret");
+                AssertCaretVisible();
+                Log($"MEASURE {count} characters: lines={_editor.Layout.LineCount}; scrollX={_editor.ScrollX}");
+            });
+            if(count==1000) Shot("08-long-1000-char-end");
+            Main(()=>{
+                var c=Connection();
+                Assert(c.CommitText(new Java.Lang.String("\n"),1),"native newline");
+                Equal(_editor.Text,value+"\n","only newline inserted");
+            });
+            Idle();
+            Main(()=>{
+                Equal(_editor.Layout!.LineCount,2,"actual LF creates row");
+                AssertCaretVisible();
+                var c=Connection();
+                c.CommitText(new Java.Lang.String("短行"),1);
+                Equal(_editor.Text,value+"\n短行","long and short line mixed");
+                _editor.SetSelection(count-10,count);
+                Assert(_editor.OnTextContextMenuItem(Android.Resource.Id.Copy),"native selected copy");
+                _editor.SetSelection(_editor.Text!.Length);
+                Assert(_editor.OnTextContextMenuItem(Android.Resource.Id.Paste),"native selected paste");
+                Equal(_editor.Text,value+"\n短行"+new string('X',10),"exact selected paste");
+                c.DeleteSurroundingText(10,0);
+                Equal(_editor.Text,value+"\n短行","delete copied chars");
+            });
+            Idle();
+        }
+        Text("txt "+new string('A',1000)+"\nshort\n"+new string('B',500));
+        Main(()=>{
+            var c=Connection(); _editor.SetSelection(504);
+            c.CommitText(new Java.Lang.String("中"),1);
+        });
+        Idle();
+        Main(()=>{
+            Equal(_editor.Layout!.LineCount,3,"mixed row count");
+            AssertCaretVisible();
+            var c=Connection();c.DeleteSurroundingText(1,0);
+        });
+        Idle(); Main(AssertCaretVisible);
+        Shot("09-mixed-long-short");
     }
 
     private sealed class TimedWatcher(MgsHighlighting inner) : Java.Lang.Object, ITextWatcher
@@ -551,7 +619,7 @@ public sealed class MgsEditorQaActivity : Activity
             _editor.Invalidate();
         });
         Shot("04-rapid-scroll");
-        // Compare native metrics on a wrapped representative sample, avoiding
+        // Compare native metrics on a long-line representative sample, avoiding
         // the unrealistic cost of forcibly removing thousands of paint spans.
         Text(LongSample(40));
         int[] before=Main(()=>Enumerable.Range(0,_editor.Layout!.LineCount).Select(i=>_editor.Layout.GetLineBaseline(i)).ToArray());
@@ -565,7 +633,7 @@ public sealed class MgsEditorQaActivity : Activity
         Views((activity??_activity).Window!.DecorView).OfType<Button>().First(b=>b.Text==text);
     private void SaveReopen()
     {
-        string s="label P1\n    number 日期 = 2026\n    txt 今天是{日期}年";
+        string s="label P1\n    number 日期 = 2026\n    txt 今天是{日期}年"+new string('X',1000)+"\n";
         Text(s);
         Main(()=>Assert(Button("保存").PerformClick(),"save click"));
         Until(()=>File.ReadAllText(_path)==s,"actual file save");

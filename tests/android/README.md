@@ -17,7 +17,7 @@
 
 ## 原生换行与 IME 回归
 
-0.1.0A1 使用 Android 原生换行，自动缩进已移除。
+0.1.0A1 起使用 Android 原生换行，A2 保留该行为，未实现自动缩进。
 
 在上述临时副本内，将 `MgsImeQaActivity.cs` 和 `MgsImeTestService.cs` 复制到 `ME01A1/Controls/`，将 `res/xml/qa_ime.xml` 复制到 `ME01A1/Resources/xml/`，重新构建并安装测试包。常规 ARM64 构建不需要这些文件。
 
@@ -39,3 +39,8 @@ adb shell am start -n com.meander.me.test/me.editor.ImeQaActivity
 系统 LatinIME、Fcitx5 拼音及 QA 专用 IME 的测试结果分别记录。专用 IME 通过可见按钮调用 Android InputConnection，用于验证组合状态下的回车，以及组合文字和换行一起提交时的原生行为。
 
 `adb shell input keyevent 66` 覆盖的是硬件按键路径。软键盘回车测试应先从实际截图确认按键位置，再进行触屏点击。InputConnection 协议测试也单独记录，不能代表所有厂商输入法的真实体验。
+
+## A2 横向滚动回归
+- 在真实原生控件提交 100、500、1000 字符，断言无软折行、光标可见；长短行混排、手动换行、选区复制粘贴、删除、保存重开与 100/500/1000 行原生基线检查。
+- IME QA 状态增加实际 ScrollX/ScrollY、Layout.LineCount、光标位置和文本视口宽度，配合模拟器触屏滑动与原始截图核对固定行号。
+- 启动 ImeQaActivity、选择 LatinIME 并检查键盘与编辑器坐标后，执行 `python3 qa-horizontal-host.py`，使用实际触摸手势验证横向/纵向滚动、截图固定 gutter 像素对照、滚动后触控定位、软键盘回车与编辑。默认坐标对应 600×1020、240 DPI 测试模拟器，不适用于所有设备。
