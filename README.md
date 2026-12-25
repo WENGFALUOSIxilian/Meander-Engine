@@ -12,7 +12,7 @@ Meander Engine 是一款面向 Android 手机的 2D 剧情游戏引擎，使用 
 - [0.1.1A1 对应源码 ZIP](https://github.com/WENGFALUOSIxilian/Meander-Engine/archive/1a22d141cf52e1360573216b25748c2bf12a270d.zip)
 - [所有发行版本](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases)
 - 当前源码：**ME 0.1.1A1 / MGS 0.2.0**。
-- 历史版本：[0.1.0A2 发行说明与 APK](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases/tag/v0.1.0A2)。0.1.0A1 已弃用，仅保留历史源码。
+- 历史版本：[0.1.0A2 发行说明与 APK](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases/tag/v0.1.0A2) · **MGS 0.1.0**。0.1.0A1 已弃用，仅保留历史源码。
 
 支持 Android 7.0（API 24）及以上、ARM64。当前处于 Alpha 阶段，尚不具备完整的游戏开发与运行能力。
 
