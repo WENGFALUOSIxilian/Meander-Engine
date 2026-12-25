@@ -1,9 +1,9 @@
-# ME 公开发行构建与签名（0.1.0A2）
+# ME 公开发行构建与签名（0.1.1A1）
 
-ME 0.1.0A2 / MGS 0.1.0。公开分发 APK 使用 C# / .NET for Android，
+ME 0.1.1A1 / MGS 0.2.0。公开分发 APK 使用 C# / .NET for Android，
 Release、net11.0-android、android-arm64、最低 API 24，
 ApplicationTitle Meander Engine、ApplicationId com.meander.me、
-VersionName 0.1.0A2、VersionCode 2、APK Signature Scheme V2 + V3。
+VersionName 0.1.1A1、VersionCode 3、APK Signature Scheme V2 + V3。
 不要复制测试专用 QA 源码或 IME 资源到应用工程。
 
 ## 签名身份

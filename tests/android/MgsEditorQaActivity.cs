@@ -66,6 +66,10 @@ public sealed class MgsEditorQaActivity : Activity
             Open();
             Run("all specified native span categories and syntax positions", Highlight);
             Run("live update, deletion, selection replacement and unchanged foreign span", LiveEdit);
+            Run("native keyword popup, selection, hardware confirmation and undo", CompletionKeys);
+            Run("native keyword popup blocked contexts and IME composition", CompletionContexts);
+            Run("native keyword popup anchoring, touch selection and dismissal", CompletionTouch);
+            Run("completion-local timing and managed allocation on 100/500/1000 lines", MeasureHighlightAndCompletion);
             Run("Chinese IME protocol composition and commit, caret and selection", Compose);
             Run("native newline at beginning, middle, end; no auto-indent", PlainEnter);
             Run("native hardware Enter, undo and redo", HardwareUndo);
@@ -90,7 +94,7 @@ public sealed class MgsEditorQaActivity : Activity
         File.WriteAllText(Path.Combine(_dir,"summary.txt"),$"{_pass} passed; {_fail} failed");
     }
 
-    private const string Sample = "label P1\nnumber 日期 = 2026\ntxt 今天是{日期}年\nchoose 继续->P2\njump end\n\nlabel P2\ntxt Hello World\njump end";
+    private const string Sample = "Label Main\n{\nint 日期 = 2026\nstring 名称 = \"Hello\"\nvar a = 2\nif (a >= 1) {\ntxt 今天是{日期}年\n} else {\ntxt Hello World\n}\n// Label end\nend\n}";
     private void Log(string s)
     {
         Android.Util.Log.Info("ME-EDITOR-QA",s);
@@ -210,38 +214,43 @@ public sealed class MgsEditorQaActivity : Activity
     {
         Text(Sample);
         Main(()=>{
-            Role(Sample,"label",MgsPalette.Flow);
-            Role(Sample,"P1",MgsPalette.Node);
-            Role(Sample,"number",MgsPalette.Instruction);
+            Role(Sample,"Label",MgsPalette.Flow);
+            Role(Sample,"Main",MgsPalette.Node);
+            Role(Sample,"int",MgsPalette.Instruction);
             Role(Sample,"日期",MgsPalette.Variable);
             Role(Sample,"=",MgsPalette.Default);
             Role(Sample,"2026",MgsPalette.Number);
+            Role(Sample,"string",MgsPalette.Instruction);
+            Role(Sample,"名称",MgsPalette.Variable);
+            Role(Sample,"\"Hello\"",MgsPalette.Narrative);
+            Role(Sample,"var",MgsPalette.Instruction);
+            Role(Sample,"if",MgsPalette.Flow);
+            Role(Sample,">=",MgsPalette.Default);
+            Role(Sample,"else",MgsPalette.Flow);
             Role(Sample,"txt",MgsPalette.Instruction);
             Role(Sample,"今天是",MgsPalette.Narrative);
             Role(Sample,"{日期}",MgsPalette.Variable);
             Role(Sample,"年",MgsPalette.Narrative);
-            Role(Sample,"choose",MgsPalette.Flow);
-            Role(Sample,"继续",MgsPalette.Narrative);
-            Role(Sample,"->",MgsPalette.Default);
-            Role(Sample,"P2",MgsPalette.Node);
-            Role(Sample,"jump",MgsPalette.Flow);
-            Role(Sample,"end",MgsPalette.Node);
+            Role(Sample,"// Label end",MgsPalette.Comment);
+            Role(Sample,"end",MgsPalette.Flow,Sample.LastIndexOf("end",StringComparison.Ordinal));
             Role(Sample,"Hello World",MgsPalette.Narrative);
             Equal(_editor.Text,Sample,"highlight does not alter original");
         });
         Shot("01-syntax-highlighting");
-        Text("txt label choose jump number 2026 = ->\nnumber 日期 2026\nunknown txt");
+        Text("txt label choose jump number 2026 = ->\nnumber 日期 2026\nunknown txt\nChoose Button");
         Main(()=>{
             Role(_editor.Text!,"label choose jump number 2026 = ->",MgsPalette.Narrative);
-            int oldValue=_editor.Text!.LastIndexOf("2026",StringComparison.Ordinal);
-            Assert(!Spans(oldValue,oldValue+4).Any(s=>Editable.GetSpanStart(s)==oldValue),"obsolete numeric syntax not highlighted");
-            Assert(Spans(_editor.Text!.IndexOf("unknown",StringComparison.Ordinal),_editor.Text!.Length).Length==0,"unknown stays plain");
+            int oldNumber=_editor.Text!.IndexOf("number 日期",StringComparison.Ordinal);
+            Role(_editor.Text!,"number",MgsPalette.Variable,oldNumber);
+            Role(_editor.Text!,"unknown",MgsPalette.Variable);
+            int reserved=_editor.Text!.IndexOf("Choose",StringComparison.Ordinal);
+            Assert(Spans(reserved,_editor.Text!.Length).Length==0,"reserved tokens stay plain");
         });
     }
 
     private void LiveEdit()
     {
-        Text("txt label P1\nnumber 日期 = 2026\nlabel P2");
+        Text("txt Label P1\nint 日期 = 2026\nLabel P2");
         Main(()=>{
             int last=_editor.Text!.LastIndexOf("P2",StringComparison.Ordinal);
             var far=Spans(last,last+2).Single();
@@ -249,10 +258,10 @@ public sealed class MgsEditorQaActivity : Activity
             Editable.SetSpan(foreign,last,last+2,SpanTypes.ExclusiveExclusive);
             var c=Connection();
             _editor.SetSelection(0,3);
-            c.CommitText(new Java.Lang.String("label"),1);
-            Equal(_editor.Text,"label label P1\nnumber 日期 = 2026\nlabel P2","replacement raw text");
+            c.CommitText(new Java.Lang.String("Label"),1);
+            Equal(_editor.Text,"Label Label P1\nint 日期 = 2026\nLabel P2","replacement raw text");
             Equal(_editor.SelectionStart,5,"selection after commit");
-            Role(_editor.Text!,"label",MgsPalette.Flow);
+            Role(_editor.Text!,"Label",MgsPalette.Flow);
             int p=_editor.Text!.IndexOf("2026",StringComparison.Ordinal);
             _editor.SetSelection(p+4);
             c.DeleteSurroundingText(1,0);
@@ -262,6 +271,134 @@ public sealed class MgsEditorQaActivity : Activity
             Assert(Editable.GetSpanStart(foreign)==last,"foreign span survives");
             Editable.RemoveSpan(foreign);
         });
+    }
+
+    private MgsCompletionPopup? Popup => (MgsCompletionPopup?)typeof(MgsEditor)
+        .GetField("_completionPopup",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(_editor);
+    private bool PopupShowing => Popup?.IsShowing == true;
+    private MgsCompletionResult? Suggestions => (MgsCompletionResult?)typeof(MgsEditor)
+        .GetField("_completion",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(_editor);
+    private void TypePrefix(string before,string input,int caret=-1)
+    {
+        Text(before);
+        Main(()=>{
+            var c=Connection();
+            _editor.SetSelection(caret < 0 ? before.Length : caret);
+            c.CommitText(new Java.Lang.String(input),1);
+        });
+        Idle();
+    }
+    private void Key(Keycode code)
+    {
+        Main(()=>{
+            _editor.DispatchKeyEvent(new KeyEvent(KeyEventActions.Down,code));
+            _editor.DispatchKeyEvent(new KeyEvent(KeyEventActions.Up,code));
+        });
+        Idle();
+    }
+    private void CompletionKeys()
+    {
+        TypePrefix("","i");
+        Main(()=>{
+            Assert(PopupShowing,"prefix i shows popup");
+            Equal(string.Join(",",Suggestions!.Items.Select(x=>x.Keyword)),"if,int","stable candidate ordering");
+            Equal(_editor.Text,"i","no auto insertion");
+        });
+        Key(Keycode.DpadDown);
+        Main(()=>Equal(Popup!.Selected,1,"down arrow selects second"));
+        Key(Keycode.Enter);
+        Main(()=>{
+            Equal(_editor.Text,"int","confirmed keyword");
+            Equal(_editor.SelectionStart,3,"completion caret");
+            Assert(!PopupShowing,"completion dismissed");
+            int undo=_editor.Resources!.GetIdentifier("undo","id","android");
+            int redo=_editor.Resources.GetIdentifier("redo","id","android");
+            Assert(_editor.OnTextContextMenuItem(undo),"completion undo");
+            Equal(_editor.Text,"i","undo restores prefix");
+            Assert(_editor.OnTextContextMenuItem(redo),"completion redo");
+            Equal(_editor.Text,"int","redo restores completion");
+        });
+        TypePrefix("a+XYZ=b","str",2);
+        Main(()=>Assert(PopupShowing,"middle of identifier"));
+        Key(Keycode.Tab);
+        Main(()=>{Equal(_editor.Text,"a+string=b","replace current entire word only");Equal(_editor.SelectionStart,8,"caret after middle replacement");});
+        TypePrefix("","e");
+        Key(Keycode.Escape);
+        Main(()=>{Assert(!PopupShowing,"escape closes");Equal(_editor.Text,"e","escape doesn't submit");});
+        Key(Keycode.Enter);
+        Main(()=>Equal(_editor.Text,"e\n","hidden popup leaves native Enter"));
+        TypePrefix("","in");
+        Main(()=>{_editor.SetSelection(0);Assert(!PopupShowing,"movement closes");});
+        TypePrefix("","i");
+        Main(()=>{
+            // Use InputConnection, not physical KeyEvent, for the native soft input path.
+            var c=Connection();c.CommitText(new Java.Lang.String("\n"),1);
+            Equal(_editor.Text,"i\n","soft input newline not captured by popup");
+        });
+        Idle();
+        Main(()=>Assert(!PopupShowing,"soft newline hides popup"));
+    }
+    private void CompletionContexts()
+    {
+        foreach(var before in new[]{"// ","txt ","txt {","string s = \""})
+        {
+            TypePrefix(before,"in");
+            Main(()=>Assert(!PopupShowing,"suppressed: "+before));
+        }
+        TypePrefix("","la");
+        Main(()=>Assert(!PopupShowing,"case sensitivity"));
+        TypePrefix("","x");
+        Main(()=>Assert(!PopupShowing,"no matches"));
+        Text("");
+        Main(()=>{
+            var c=Connection();
+            c.SetComposingText(new Java.Lang.String("in"),1);
+        });
+        Idle();
+        Main(()=>{
+            Assert(!PopupShowing,"IME composing prefix suppressed");
+            Assert(BaseInputConnection.GetComposingSpanStart(Editable)>=0,"IME composition remains active");
+            var c=Connection();
+            c.CommitText(new Java.Lang.String("中文"),1);
+        });
+        Idle();
+        Main(()=>{Equal(_editor.Text,"中文","IME commit preserved");Assert(!PopupShowing,"Chinese no ordinary completion");});
+        TypePrefix("","i");
+        Main(()=>{var c=Connection();c.CommitText(new Java.Lang.String("x"),1);c.DeleteSurroundingText(1,0);});
+        Idle();
+        Main(()=>Assert(PopupShowing,"rapid input and delete newest prefix only"));
+        Main(()=>{var c=Connection();c.DeleteSurroundingText(1,0);});
+        Idle();
+        Main(()=>Assert(!PopupShowing,"delete prefix closes"));
+    }
+    private void CompletionTouch()
+    {
+        TypePrefix("Label Main\n{\n    ","i");
+        Main(()=>{
+            var imm=(InputMethodManager)_activity.GetSystemService(Context.InputMethodService)!;
+            imm.ShowSoftInput(_editor,ShowFlags.Implicit);
+        });
+        Idle();
+        // Size change can relocate the popup; trigger a fresh edit after IME settles.
+        Main(()=>{var c=Connection();c.DeleteSurroundingText(1,0);c.CommitText(new Java.Lang.String("i"),1);});
+        Idle();
+        Main(()=>{
+            Assert(PopupShowing,"popup displayed with soft keyboard");
+            var scroll=(ScrollView)typeof(MgsCompletionPopup).GetField("_scroll",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(Popup)!;
+            int[] loc=new int[2]; scroll.GetLocationOnScreen(loc);
+            using var frame=new Rect();_editor.GetWindowVisibleDisplayFrame(frame);
+            Assert(loc[0]>=frame.Left && loc[0]+scroll.Width<=frame.Right && loc[1]>=frame.Top && loc[1]+scroll.Height<=frame.Bottom,
+                $"popup inside available frame: view={loc[0]},{loc[1]},{scroll.Width},{scroll.Height}; frame={frame}");
+            File.WriteAllText(Path.Combine(_dir,"completion-touch.txt"),$"{loc[0]+scroll.Width/2} {loc[1]+scroll.Height*3/4}");
+        });
+        Shot("10-completion-touch");
+        Idle();
+        Main(()=>{Equal(_editor.Text,"Label Main\n{\n    int","actual tap commits int");Assert(!PopupShowing,"actual tap closes popup");});
+        TypePrefix("","e");
+        Main(()=>{Assert(PopupShowing,"popup before scroll");_editor.ScrollTo(100,0);});
+        Idle();
+        Main(()=>Assert(!PopupShowing,"scroll beyond caret dismisses popup"));
+        Main(()=>{_editor.ScrollTo(0,0);});
     }
 
     private void Compose()
@@ -309,17 +446,17 @@ public sealed class MgsEditorQaActivity : Activity
         PlainEnterCase("    txt Hello",2,"  \n  txt Hello",3);
         PlainEnterCase("    txt Hello",8,"    txt \nHello",9);
         PlainEnterCase("\t  txt Hello",12,"\t  txt Hello\n",13);
-        PlainEnterCase("label P1",8,"label P1\n",9);
-        Text("label P1\n    txt Hello");
+        PlainEnterCase("Label P1",8,"Label P1\n",9);
+        Text("Label P1\n    txt Hello");
         Main(()=>{
             _editor.SetSelection(_editor.Text!.Length);
             var c=Connection();
             c.CommitText(new Java.Lang.String("\n"),1);
             c.CommitText(new Java.Lang.String("txt Next"),1);
-            Equal(_editor.Text,"label P1\n    txt Hello\ntxt Next","typed after plain newline");
+            Equal(_editor.Text,"Label P1\n    txt Hello\ntxt Next","typed after plain newline");
             c.CommitText(new Java.Lang.String("\n"),1);
             c.CommitText(new Java.Lang.String("    txt Manual"),1);
-            Equal(_editor.Text,"label P1\n    txt Hello\ntxt Next\n    txt Manual","manual indent retained");
+            Equal(_editor.Text,"Label P1\n    txt Hello\ntxt Next\n    txt Manual","manual indent retained");
         });
         Shot("02-native-newline");
     }
@@ -432,7 +569,7 @@ public sealed class MgsEditorQaActivity : Activity
         Text("    txt Hello");
         Main(()=>{
             var c=Connection();_editor.SetSelection(_editor.Text!.Length);
-            string payload="\nlabel P2\n  txt pasted";
+            string payload="\nLabel P2\n  txt pasted";
             var clipboard=(Android.Content.ClipboardManager)_activity.GetSystemService(Context.ClipboardService)!;
             clipboard.PrimaryClip=ClipData.NewPlainText("",payload);
             Assert(_editor.OnTextContextMenuItem(Android.Resource.Id.Paste),"native clipboard paste");
@@ -552,12 +689,53 @@ public sealed class MgsEditorQaActivity : Activity
     private sealed class TimedWatcher(MgsHighlighting inner) : Java.Lang.Object, ITextWatcher
     {
         internal double LastMilliseconds;
+        internal long LastBytes;
         public void BeforeTextChanged(Java.Lang.ICharSequence? s,int start,int count,int after) => inner.BeforeTextChanged(s,start,count,after);
         public void OnTextChanged(Java.Lang.ICharSequence? s,int start,int before,int count) => inner.OnTextChanged(s,start,before,count);
         public void AfterTextChanged(IEditable? s)
         {
-            var timer=Stopwatch.StartNew();inner.AfterTextChanged(s);timer.Stop();LastMilliseconds=timer.Elapsed.TotalMilliseconds;
+            long before=GC.GetAllocatedBytesForCurrentThread();var timer=Stopwatch.StartNew();inner.AfterTextChanged(s);timer.Stop();LastMilliseconds=timer.Elapsed.TotalMilliseconds;LastBytes=GC.GetAllocatedBytesForCurrentThread()-before;
         }
+    }
+
+    private void MeasureHighlightAndCompletion()
+    {
+        Main(()=>{
+            var highlighter=(MgsHighlighting)typeof(MgsEditor).GetField("_highlighting",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(_editor)!;
+            var watcher=new TimedWatcher(highlighter);
+            _editor.RemoveTextChangedListener(highlighter);
+            _editor.AddTextChangedListener(watcher);
+            try
+            {
+                var c=Connection();
+                foreach(int rows in new[]{100,500,1000})
+                {
+                    string doc=LongSample(rows);
+                    long before=GC.GetAllocatedBytesForCurrentThread();
+                    var total=Stopwatch.StartNew();
+                    _editor.Text=doc;
+                    total.Stop();
+                    long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+                    Log($"MEASURE {rows} rows native initial: highlighter={watcher.LastMilliseconds:F2}ms managed={watcher.LastBytes}B; text setter={total.Elapsed.TotalMilliseconds:F2}ms managed={allocated}B");
+                    _editor.SetSelection(4);
+                    before=GC.GetAllocatedBytesForCurrentThread();total.Restart();
+                    c.CommitText(new Java.Lang.String("X"),1);total.Stop();
+                    allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+                    Log($"MEASURE {rows} rows native local: highlighter={watcher.LastMilliseconds:F2}ms managed={watcher.LastBytes}B; input={total.Elapsed.TotalMilliseconds:F2}ms managed={allocated}B");
+                    Equal(_editor.Text,doc.Insert(4,"X"),"native local edit exact");
+                    before=GC.GetAllocatedBytesForCurrentThread(); total.Restart();
+                    for(int i=0;i<100;i++) Assert(MgsCompletionProvider.Complete("    in",6)?.Items[0].Keyword=="int","expected completion");
+                    total.Stop();
+                    Log($"MEASURE {rows} rows current-line completion: {total.Elapsed.TotalMilliseconds/100:F3}ms/op; {(GC.GetAllocatedBytesForCurrentThread()-before)/100} managed B/op, n=100");
+                }
+            }
+            finally
+            {
+                _editor.RemoveTextChangedListener(watcher);
+                _editor.AddTextChangedListener(highlighter);
+            }
+        });
+        Idle();
     }
 
     private void MeasureLocalEdit()
@@ -633,7 +811,7 @@ public sealed class MgsEditorQaActivity : Activity
         Views((activity??_activity).Window!.DecorView).OfType<Button>().First(b=>b.Text==text);
     private void SaveReopen()
     {
-        string s="label P1\n    number 日期 = 2026\n    txt 今天是{日期}年"+new string('X',1000)+"\n";
+        string s="Label P1\n    int 日期 = 2026\n    txt 今天是{日期}年"+new string('X',1000)+"\n";
         Text(s);
         Main(()=>Assert(Button("保存").PerformClick(),"save click"));
         Until(()=>File.ReadAllText(_path)==s,"actual file save");

@@ -13,6 +13,7 @@ internal static class MgsPalette
     internal static readonly Color Number = Color.ParseColor("#B5CEA8");
     internal static readonly Color Narrative = Color.ParseColor("#CE9178");
     internal static readonly Color Node = Color.ParseColor("#DCDCAA");
+    internal static readonly Color Comment = Color.ParseColor("#6A9955");
 
     internal static Color ColorFor(MgsTokenKind kind) => kind switch
     {
@@ -22,6 +23,7 @@ internal static class MgsPalette
         MgsTokenKind.Number => Number,
         MgsTokenKind.Narrative => Narrative,
         MgsTokenKind.Node => Node,
+        MgsTokenKind.Comment => Comment,
         _ => Default
     };
 }
@@ -42,6 +44,8 @@ internal sealed class MgsHighlighting : Java.Lang.Object, ITextWatcher
     private int _start, _count;
     private bool _pending;
 
+    private static int FirstDelimiter(int a, int b) => a < 0 ? b : b < 0 ? a : Math.Min(a, b);
+
     public void BeforeTextChanged(Java.Lang.ICharSequence? s, int start, int count, int after) { }
 
     public void OnTextChanged(Java.Lang.ICharSequence? s, int start, int before, int count)
@@ -61,7 +65,8 @@ internal sealed class MgsHighlighting : Java.Lang.Object, ITextWatcher
         {
             int length = s.Length();
             var (start, end) = MgsLexing.AffectedLines(length, _start, _count,
-                i => TextUtils.LastIndexOf(s, '\n', i), i => TextUtils.IndexOf(s, '\n', i));
+                i => Math.Max(TextUtils.LastIndexOf(s, '\n', i), TextUtils.LastIndexOf(s, '\r', i)),
+                i => FirstDelimiter(TextUtils.IndexOf(s, '\n', i), TextUtils.IndexOf(s, '\r', i)));
 
             // Existing spans are shifted by Android itself on each edit. Retain an
             // identical span (same range and color) instead of removing/re-adding
@@ -88,20 +93,12 @@ internal sealed class MgsHighlighting : Java.Lang.Object, ITextWatcher
             {
                 // Materialize only affected logical lines, not the complete file.
                 string region = s.SubSequenceFormatted(start, end)?.ToString() ?? "";
-                int lineOffset = 0;
-                while (lineOffset < region.Length)
+                foreach (var token in MgsLexing.Tokenize(region.AsSpan()))
                 {
-                    int newline = region.IndexOf('\n', lineOffset);
-                    int lineEnd = newline < 0 ? region.Length : newline;
-                    foreach (var token in MgsLexing.Tokenize(region.AsSpan(lineOffset, lineEnd - lineOffset)))
-                    {
-                        int absolute = start + lineOffset + token.Start;
-                        var color = MgsPalette.ColorFor(token.Kind);
-                        var desired = (absolute, absolute + token.Length, color.ToArgb());
-                        if (!existing.Remove(desired)) added.Add((absolute, absolute + token.Length, color));
-                    }
-                    if (newline < 0) break;
-                    lineOffset = newline + 1;
+                    int absolute = start + token.Start;
+                    var color = MgsPalette.ColorFor(token.Kind);
+                    var desired = (absolute, absolute + token.Length, color.ToArgb());
+                    if (!existing.Remove(desired)) added.Add((absolute, absolute + token.Length, color));
                 }
             }
             foreach (var span in obsolete) s.RemoveSpan(span);

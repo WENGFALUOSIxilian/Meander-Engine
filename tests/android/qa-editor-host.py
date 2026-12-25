@@ -51,6 +51,12 @@ def capture(name):
    expected=((21,26,34),(28,29,32))
    bg_ok=any(sum(abs(a-b) for a,b in zip(screen_bg,e))<18 for e in expected)
    if white<.28 and bright>75 and bg_ok:
+    if name=='10-completion-touch':
+     point=read('completion-touch.txt').strip()
+     if not re.fullmatch(r'\d+ \d+',point): raise ValueError('invalid popup touch target')
+     x,y=point.split()
+     run('shell','input','tap',x,y,timeout=45)
+     time.sleep(1)
     ack(name); print('ACTUAL SCREENSHOT',name,flush=True);return
    print('Obstructed or loading framebuffer',name,screen_bg,bright,white,flush=True)
    root=dump()

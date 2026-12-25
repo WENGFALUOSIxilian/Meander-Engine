@@ -5,5 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><Compile Include="../ME01A1/Controls/MgsLexing.cs" Link="MgsLexing.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../ME01A1/Controls/MgsLexing.cs" Link="MgsLexing.cs" />
+    <Compile Include="../ME01A1/Controls/MgsCompletionProvider.cs" Link="MgsCompletionProvider.cs" />
+    <ProjectReference Include="../ME.Mgs.Compiler/ME.Mgs.Compiler.csproj" />
+  </ItemGroup>
 </Project>

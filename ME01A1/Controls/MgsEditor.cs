@@ -19,6 +19,11 @@ public sealed class MgsEditor : EditText
     private int _gutterWidth;
     private int _digits;
     private readonly MgsHighlighting _highlighting = new();
+    private MgsCompletionPopup? _completionPopup;
+    private MgsCompletionResult? _completion;
+    private int _completionLineStart, _completionCaret;
+    private bool _completionPending, _accepting;
+    private Keycode? _consumedKey;
 
     public MgsEditor(Context context) : base(context)
     {
@@ -43,10 +48,167 @@ public sealed class MgsEditor : EditText
         _numbers.TextAlign = Android.Graphics.Paint.Align.Right;
         _gutter.Color = Ui.Row;
         _divider.Color = Color.ParseColor("#384352");
-        TextChanged += (_, _) => Reindex();
+        TextChanged += (_, _) => { Reindex(); QueueCompletion(); };
         // Leave all input, newline, clipboard and undo behavior to native EditText.
         AddTextChangedListener(_highlighting);
         Reindex();
+    }
+
+    private bool HasComposition()
+    {
+        var editable = EditableText;
+        return editable is not null &&
+            (Android.Views.InputMethods.BaseInputConnection.GetComposingSpanStart(editable) >= 0 ||
+             Android.Views.InputMethods.BaseInputConnection.GetComposingSpanEnd(editable) >= 0);
+    }
+
+    // Coalesce rapid native mutations; query only the settled caret and current line.
+    // No Parser, whole-document snapshot or modification of composing text.
+    private void QueueCompletion()
+    {
+        if (_accepting || !HasFocus || !Enabled) { HideCompletion(); return; }
+        if (_completionPending) return;
+        _completionPending = true;
+        Post(() =>
+        {
+            if (!_completionPending) return;
+            _completionPending = false;
+            RefreshCompletion();
+        });
+    }
+
+    private MgsCompletionResult? FindCompletion(out int lineStart)
+    {
+        lineStart = 0;
+        var editable = EditableText;
+        int caret = SelectionStart;
+        if (!HasFocus || !Enabled || !IsShown || editable is null || caret <= 0 ||
+            caret != SelectionEnd || caret > editable.Length() || HasComposition()) return null;
+        lineStart = Math.Max(TextUtils.LastIndexOf(editable, '\n', caret - 1),
+            TextUtils.LastIndexOf(editable, '\r', caret - 1)) + 1;
+        int lf = TextUtils.IndexOf(editable, '\n', caret);
+        int cr = TextUtils.IndexOf(editable, '\r', caret);
+        int end = lf < 0 ? cr : cr < 0 ? lf : Math.Min(lf, cr);
+        if (end < 0) end = editable.Length();
+        var line = editable.SubSequenceFormatted(lineStart, end)?.ToString() ?? "";
+        return MgsCompletionProvider.Complete(line, caret - lineStart);
+    }
+
+    private void RefreshCompletion()
+    {
+        var suggestion = FindCompletion(out int lineStart);
+        if (suggestion is null) { HideCompletion(); return; }
+        _completion = suggestion;
+        _completionLineStart = lineStart;
+        _completionCaret = SelectionStart;
+        _completionPopup ??= new MgsCompletionPopup(this, AcceptCompletion);
+        if (!_completionPopup.Show(suggestion.Items)) HideCompletion();
+    }
+
+    private void AcceptCompletion(int index)
+    {
+        if (_completionPopup?.IsShowing != true || _completion is null ||
+            index < 0 || index >= _completion.Items.Count) { HideCompletion(); return; }
+        string keyword = _completion.Items[index].Keyword;
+        // Revalidate at acceptance; never apply stale coordinates after a text/IME change.
+        var fresh = FindCompletion(out int lineStart);
+        if (fresh is null || lineStart != _completionLineStart || SelectionStart != _completionCaret ||
+            fresh.Start != _completion.Start || fresh.Length != _completion.Length ||
+            !fresh.Items.Any(item => item.Keyword == keyword)) { HideCompletion(); return; }
+        int start = lineStart + fresh.Start, end = start + fresh.Length;
+        HideCompletion();
+        var editable = EditableText!;
+        _accepting = true;
+        BeginBatchEdit();
+        try
+        {
+            if (!string.Equals(editable.SubSequenceFormatted(start, end)?.ToString(), keyword, StringComparison.Ordinal))
+            {
+                using var replacement = new Java.Lang.String(keyword);
+                editable.Replace(start, end, replacement);
+            }
+            SetSelection(start + keyword.Length);
+        }
+        finally { EndBatchEdit(); _accepting = false; }
+    }
+
+    internal void HideCompletion()
+    {
+        _completionPending = false;
+        _completion = null;
+        _completionPopup?.Hide();
+    }
+
+    protected override void OnSelectionChanged(int selStart, int selEnd)
+    {
+        base.OnSelectionChanged(selStart, selEnd);
+        // Native typing often moves the caret before the coalesced refresh runs.
+        _completionPopup?.Hide();
+        _completion = null;
+    }
+
+    protected override void OnFocusChanged(bool focused, FocusSearchDirection direction, Rect? previouslyFocusedRect)
+    {
+        base.OnFocusChanged(focused, direction, previouslyFocusedRect);
+        if (!focused) HideCompletion();
+    }
+
+    protected override void OnWindowVisibilityChanged(ViewStates visibility)
+    {
+        base.OnWindowVisibilityChanged(visibility);
+        if (visibility != ViewStates.Visible) HideCompletion();
+    }
+
+    protected override void OnDetachedFromWindow()
+    {
+        HideCompletion();
+        _completionPopup?.Dispose();
+        _completionPopup = null;
+        base.OnDetachedFromWindow();
+    }
+
+    protected override void OnScrollChanged(int l, int t, int oldl, int oldt)
+    {
+        base.OnScrollChanged(l, t, oldl, oldt);
+        if (_completionPopup?.IsShowing == true) _completionPopup.Reposition();
+    }
+
+    protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
+    {
+        base.OnSizeChanged(w, h, oldw, oldh);
+        if (_completionPopup?.IsShowing == true)
+            Post(() => { if (_completionPopup?.IsShowing == true) _completionPopup.Reposition(); });
+    }
+
+    public override bool OnTouchEvent(MotionEvent? e)
+    {
+        if (e?.ActionMasked == MotionEventActions.Down) HideCompletion();
+        return base.OnTouchEvent(e);
+    }
+
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (_completionPopup?.IsShowing == true && !HasComposition() &&
+            (e is null || (e.Flags & KeyEventFlags.SoftKeyboard) == 0))
+        {
+            switch (keyCode)
+            {
+                case Keycode.DpadUp: _completionPopup.Move(-1); break;
+                case Keycode.DpadDown: _completionPopup.Move(1); break;
+                case Keycode.Enter: case Keycode.Tab: AcceptCompletion(_completionPopup.Selected); break;
+                case Keycode.Escape: HideCompletion(); break;
+                default: return base.OnKeyDown(keyCode, e);
+            }
+            _consumedKey = keyCode;
+            return true;
+        }
+        return base.OnKeyDown(keyCode, e);
+    }
+
+    public override bool OnKeyUp(Keycode keyCode, KeyEvent? e)
+    {
+        if (_consumedKey == keyCode) { _consumedKey = null; return true; }
+        return base.OnKeyUp(keyCode, e);
     }
 
     private void Reindex()
@@ -66,6 +228,7 @@ public sealed class MgsEditor : EditText
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
+        if (_completionPopup?.IsShowing == true && HasComposition()) HideCompletion();
         var layout = Layout;
         if (layout is null || layout.LineCount == 0) return;
 

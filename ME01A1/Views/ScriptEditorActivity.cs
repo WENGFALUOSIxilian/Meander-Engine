@@ -144,6 +144,12 @@ public sealed class ScriptEditorActivity : Activity
         dialog.Show();
     }
 
+    protected override void OnPause()
+    {
+        _editor.HideCompletion();
+        base.OnPause();
+    }
+
     public override void OnBackPressed() => RequestClose();
 
     protected override void OnSaveInstanceState(Bundle outState)
