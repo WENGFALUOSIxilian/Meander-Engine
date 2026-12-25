@@ -28,6 +28,8 @@ Meander Engine 是一款面向 Android 手机的 2D 剧情游戏引擎，使用 
 
 ## MGS 0.2.0
 
+MGS（Meander Game Script）是 ME 自研的游戏脚本语言。MGS 0.2.0 保留了大量 C# 的基础语法，包括变量声明、类型推断语法、条件分支、代码块及运算符，同时简化剧情编写与游戏交互的表达方式。开发者无需先掌握完整的 C# 即可学习 MGS，而已有的 MGS 编程基础也有助于后续学习 C#。MGS 是独立语言，并非完整的 C# 兼容实现。
+
 ```mgs
 string name = "玩家"
 int money = 100
