@@ -13,8 +13,8 @@ Meander Engine 是一款面向 Android 手机的 2D 剧情游戏引擎，使用 
 - [所有发行版本](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases)
 - 当前源码：**ME 0.1.1A1**。
 - MGS 版本对应关系：
-  - [**MGS 0.2.0**](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases/tag/v0.1.1A1) — ME 0.1.1A1
-  - [**MGS 0.1.0**](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases/tag/v0.1.0A2) — ME 0.1.0A2
+  - [**MGS 0.2.0**](docs/mgs/MGS_0.2.0.md) — ME 0.1.1A1
+  - [**MGS 0.1.0**](docs/mgs/MGS_0.1.0.md) — ME 0.1.0A2
 - 历史版本：[0.1.0A2 发行说明与 APK](https://github.com/WENGFALUOSIxilian/Meander-Engine/releases/tag/v0.1.0A2)。0.1.0A1 已弃用，仅保留历史源码。
 
 支持 Android 7.0（API 24）及以上、ARM64。当前处于 Alpha 阶段，尚不具备完整的游戏开发与运行能力。
@@ -55,7 +55,7 @@ Label Main
 | 分类 | 入口 |
 | --- | --- |
 | 编辑器 | [功能说明](docs/editor/FEATURES.md) · [0.1.1A1 高亮与补全](docs/mgs/A1_EDITOR.md) |
-| MGS | [0.2.0 A1 语法与架构](docs/mgs/MGS_0.2.0_A1.md) · [解析器审核整改](docs/mgs/A1_REVIEW.md) |
+| MGS | [MGS 0.2.0 介绍](docs/mgs/MGS_0.2.0.md) · [MGS 0.1.0 介绍](docs/mgs/MGS_0.1.0.md) · [0.2.0 A1 语法与架构](docs/mgs/MGS_0.2.0_A1.md) · [解析器审核整改](docs/mgs/A1_REVIEW.md) |
 | 开发 | [源码结构与构建](docs/development/BUILD.md) · [版本规范](docs/development/VERSIONING.md) · [发行签名](docs/RELEASE_SIGNING.md) |
 | 测试 | [Android 回归测试](tests/android/README.md) |
 | 规划 | [开发路线](docs/roadmap/README.md) · [技术债务](docs/TECHNICAL_DEBT.md) |

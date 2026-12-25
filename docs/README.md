@@ -5,7 +5,7 @@
 | 分类 | 文档 |
 | --- | --- |
 | 编辑器 | [功能与版本差异](editor/FEATURES.md) · [0.1.1A1 高亮与补全](mgs/A1_EDITOR.md) |
-| MGS | [0.2.0 A1 语法及架构](mgs/MGS_0.2.0_A1.md) · [解析器审核整改](mgs/A1_REVIEW.md) |
+| MGS | [MGS 0.2.0 介绍](mgs/MGS_0.2.0.md) · [MGS 0.1.0 介绍](mgs/MGS_0.1.0.md) · [0.2.0 A1 语法及架构](mgs/MGS_0.2.0_A1.md) · [解析器审核整改](mgs/A1_REVIEW.md) |
 | 开发 | [架构、构建与测试](development/BUILD.md) · [版本与维护规范](development/VERSIONING.md) · [发行构建与签名](RELEASE_SIGNING.md) |
 | 测试 | [Android 回归测试](../tests/android/README.md) |
 | 规划 | [开发路线](roadmap/README.md) · [技术债务](TECHNICAL_DEBT.md) |
